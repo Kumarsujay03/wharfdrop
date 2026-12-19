@@ -60,4 +60,8 @@ Wharfdrop is designed for devices you own on a network you mostly trust, such as
   attacker who can rewrite your home network's traffic at that moment could alter it. Use the
   phone link on networks you trust, and close it when you are done.
 - Anyone who sees or photographs the QR code while the phone link is open.
+- Cloudflare, for internet links. It serves the phone page over HTTPS and relays the traffic. It
+  never receives the key (that sits after `#` in the link, which browsers do not send), so it sees
+  only ciphertext, but like any host it could in principle alter the page's JavaScript while
+  serving it. Anyone the link is forwarded to can also connect until it closes.
 - Theft of the release signing key itself (held by the maintainer and as a GitHub Actions secret).

@@ -29,8 +29,7 @@ const usage = `Wharfdrop %s — secure file sharing between your own devices on 
 
 Wharfdrop only runs when you start it. When stopped it uses no CPU, memory or network.
 
-On Windows, double-click wharfdrop.exe (or run it with no command) to start it and open
-the web UI.
+Run wharfdrop with no command (or double-click it) to start it and open the web UI.
 
 Usage:
   wharfdrop start                    start in the background
@@ -51,7 +50,7 @@ Usage:
   wharfdrop set name <name> | incoming <dir> | auto-update <auto|notify|off>
   wharfdrop update [--check]         install the latest release now (or only check)
   wharfdrop version
-  wharfdrop phone [stop|list]        connect a phone: shows a QR code to scan (no app needed)
+  wharfdrop phone [internet|stop|list]  connect a phone by QR code; "internet" gives a link anyone can open
   wharfdrop uninstall [--yes]        remove Wharfdrop (keeps your received files)
 
 <device> is a device name (as shown by status) or a fingerprint prefix.
@@ -59,9 +58,9 @@ Usage:
 
 func main() {
 	doubleClicked = launchedByDoubleClick()
-	if len(os.Args) < 2 && (doubleClicked || runtime.GOOS == "windows") {
-		// Started without a command (double-click, Start menu, or plain
-		// `wharfdrop` on Windows): start in the background and open the UI.
+	if len(os.Args) < 2 {
+		// Started without a command (plain `wharfdrop`, double-click or Start
+		// menu): start in the background and open the UI. Help is `wharfdrop help`.
 		os.Args = append(os.Args, "ui")
 	}
 	if len(os.Args) < 2 || os.Args[1] == "-h" || os.Args[1] == "--help" || os.Args[1] == "help" {

@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - 2026-12-19
+
+### Added
+- **Share over the internet.** `wharfdrop phone internet`, or **Not on the same Wi-Fi?** in the
+  phone dialog, opens the browser link through a Cloudflare quick tunnel
+  (`https://…trycloudflare.com`). Anyone with the link can send and receive from any network,
+  on a phone or a computer, with no app or account. This computer stays the only server; it
+  needs `cloudflared` installed. Files stay end-to-end encrypted with the key in the link's
+  `#` part, which browsers never send, so Cloudflare relays only ciphertext. The tunnel stops
+  when the link closes (10 minutes idle, the close button, or Wharfdrop stopping).
+
+### Changed
+- Running `wharfdrop` with no command now starts it and opens the web UI on Linux and macOS
+  too, as it already did on Windows. `wharfdrop help` shows the commands.
+
 ## [0.7.0] - 2026-11-03
 
 ### Security
@@ -213,6 +228,7 @@ project uses [Semantic Versioning](https://semver.org/).
 - Web UI (drag and drop) on 127.0.0.1 and a full command-line interface.
 - Release binaries for Linux, Windows and macOS on amd64 and arm64.
 
+[0.8.0]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.7.0
 [0.6.1]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.6.1
 [0.6.0]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.6.0

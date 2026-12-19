@@ -28,7 +28,7 @@ QR code. No accounts, no cloud, no internet needed.
 ## Quick start
 
 1. **Install** Wharfdrop on each computer ([Windows](#windows), [Linux and macOS](#linux-and-macos)).
-2. **Open it** with `wharfdrop ui` (or double-click it on Windows). Computers on the same network
+2. **Open it** by typing `wharfdrop` (or double-click it on Windows). Computers on the same network
    find each other. Click **Pair** and confirm the same 6-digit code on both screens.
 3. **Share.** Drag files onto a device to send them, share folders for others to browse, and click
    **Connect a phone** to add a phone with a QR code.
@@ -155,7 +155,7 @@ uses no CPU, memory or network.
 On each device, when you want to share:
 
 ```bash
-wharfdrop ui           # starts Wharfdrop in the background and opens the web UI
+wharfdrop              # starts Wharfdrop in the background and opens the web UI (same as `wharfdrop ui`)
 wharfdrop start        # ...or just start it in the background
 wharfdrop stop         # stop everything when you are done
 ```
@@ -225,7 +225,24 @@ wharfdrop phone                     # open the phone link and show the QR code
 wharfdrop phone list                # phones and whether they are connected
 wharfdrop send "Sujay's iPhone" holiday.mp4
 wharfdrop phone stop
+wharfdrop phone internet            # a link that works from any network (see below)
 ```
+
+### Sharing over the internet
+
+When the other person is not on your Wi-Fi, click **Not on the same Wi-Fi?** in the phone
+dialog, or run `wharfdrop phone internet`. Wharfdrop starts a free
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+and gives you an `https://…trycloudflare.com/#…` link. Send it to them in any chat app; they
+open it in a browser on a phone or a computer and can send and receive files. No account, no
+port forwarding, and no hosted server: your computer is the server, so keep Wharfdrop running.
+
+* Requires [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+  on this computer (on your `PATH` or in `~/.local/bin`).
+* Files are encrypted end to end with the key after `#`. Browsers never send that part, so
+  Cloudflare relays only data it cannot read.
+* Anyone who has the link can connect until it closes, so send it only to the person you mean.
+* Speed is limited by your internet **upload** speed when you send, and theirs when they send.
 
 **How phones stay secure.** Phone browsers block their built-in encryption on local `http://`
 pages, and a self-signed HTTPS certificate only teaches people to click through warnings. So the
@@ -384,8 +401,10 @@ a signature from a release key that is not in this repository. Public code lets 
 how this works.
 
 **Is anything sent over the internet?**
-No. Devices talk directly over your local network. The only internet access is the optional
-update check against this repository's releases, which you can turn off in Settings.
+Not unless you ask. Devices talk directly over your local network. The only automatic internet
+access is the optional update check, which you can turn off in Settings. An
+[internet link](#sharing-over-the-internet) sends encrypted data through Cloudflare only while
+you have one open.
 
 **Why can't my devices see each other?**
 Usually a firewall blocks UDP port 47070, or the router keeps Wi-Fi clients apart

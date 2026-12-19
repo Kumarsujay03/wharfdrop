@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -249,5 +250,18 @@ func TestPhoneLinkClosesAndRemembers(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("remembered phone missing from state")
+	}
+}
+
+func TestClientIPTrustsCloudflareOnlyFromLoopback(t *testing.T) {
+	r := httptest.NewRequest("POST", "/api/rpc", nil)
+	r.Header.Set("Cf-Connecting-Ip", "203.0.113.9")
+	r.RemoteAddr = "127.0.0.1:5000"
+	if got := clientIP(r); got != "203.0.113.9" {
+		t.Fatalf("tunnel client: got %s", got)
+	}
+	r.RemoteAddr = "192.168.1.7:5000" // a LAN device cannot spoof its address
+	if got := clientIP(r); got != "192.168.1.7" {
+		t.Fatalf("LAN client: got %s", got)
 	}
 }

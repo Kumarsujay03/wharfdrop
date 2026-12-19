@@ -10,7 +10,7 @@ import (
 	"rsc.io/qr"
 )
 
-// phoneCmd: wharfdrop phone [stop|list]
+// phoneCmd: wharfdrop phone [internet|stop|list]
 func phoneCmd(dir string, args []string) {
 	c := start(dir)
 	sub := ""
@@ -37,7 +37,8 @@ func phoneCmd(dir string, args []string) {
 			}
 			fmt.Printf("  %-22s %s%s\n", p.Name, st, rem)
 		}
-	case "":
+	case "", "internet":
+		internet := sub == "internet"
 		var out struct {
 			URL     string `json:"url"`
 			Options []struct {
@@ -47,7 +48,22 @@ func phoneCmd(dir string, args []string) {
 				Text, Command string
 			} `json:"firewall"`
 		}
-		c.post("/api/phone/start", nil, &out)
+		if internet {
+			fmt.Println("Opening an internet link through Cloudflare…")
+		}
+		c.post("/api/phone/start", map[string]bool{"internet": internet}, &out)
+		if internet {
+			fmt.Println("Send this link to anyone, on any network. It opens in their browser; no app or account needed:")
+			fmt.Println()
+			fmt.Println("  " + out.URL)
+			fmt.Println()
+			printQR(out.URL)
+			fmt.Println("\nThis computer is the server: keep Wharfdrop running while they send or receive.")
+			fmt.Println("Files are encrypted with the key after # in the link; Cloudflare only relays ciphertext.")
+			fmt.Println("Anyone with the link can connect, so share it only with the person you mean.")
+			fmt.Println("The link closes after 10 minutes without activity. Close it now with: wharfdrop phone stop")
+			return
+		}
 		fmt.Println("Scan this with your phone's camera (same Wi-Fi as this computer):")
 		fmt.Println()
 		printQR(out.URL)
@@ -68,7 +84,7 @@ func phoneCmd(dir string, args []string) {
 		}
 		fmt.Println("\nThe phone link closes after 10 minutes without activity. Close it now with: wharfdrop phone stop")
 	default:
-		die("usage: wharfdrop phone [stop|list]")
+		die("usage: wharfdrop phone [internet|stop|list]")
 	}
 }
 

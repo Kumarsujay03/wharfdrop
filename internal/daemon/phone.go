@@ -121,6 +121,8 @@ type phoneHub struct {
 	tokens       map[string]*dlToken
 	uploads      map[string]*phoneUpload
 	fails        map[string][]time.Time
+	tunnel       *quickTunnel // internet link, nil when off
+	tunnelMu     sync.Mutex   // serialises tunnel starts, which take seconds
 }
 
 func newPhoneHub(d *Daemon) *phoneHub {
@@ -273,6 +275,8 @@ func (h *phoneHub) StopWith(code, why string) {
 	h.mu.Lock()
 	srv := h.srv
 	h.srv = nil
+	tun := h.tunnel
+	h.tunnel = nil
 	h.pending = ""
 	h.tombs = map[string]*tombstone{}
 	// remembered phones can reconnect next time the link opens
@@ -293,12 +297,42 @@ func (h *phoneHub) StopWith(code, why string) {
 		delete(h.uploads, id)
 	}
 	h.mu.Unlock()
+	tun.Stop()
 	if srv != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		srv.Shutdown(ctx)
 		cancel()
 		log.Printf("phone link closed (%s)", why)
 	}
+}
+
+// Internet opens (or reuses) a Cloudflare quick tunnel to the phone port and
+// returns its https base URL. The phone link must already be running.
+func (h *phoneHub) Internet() (string, error) {
+	h.tunnelMu.Lock()
+	defer h.tunnelMu.Unlock()
+	h.mu.Lock()
+	srv, port, tun := h.srv, h.port, h.tunnel
+	h.mu.Unlock()
+	if srv == nil {
+		return "", errors.New("the phone link is not open")
+	}
+	if tun != nil && tun.alive() {
+		return tun.URL, nil
+	}
+	tun, err := startQuickTunnel(port)
+	if err != nil {
+		return "", err
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.srv != srv { // the link closed while cloudflared was starting
+		go tun.Stop()
+		return "", errors.New("the phone link was closed")
+	}
+	h.tunnel = tun
+	log.Printf("internet link open at %s", tun.URL)
+	return tun.URL, nil
 }
 
 func (h *phoneHub) running() bool {
@@ -401,6 +435,12 @@ func (h *phoneHub) mux() http.Handler {
 
 func clientIP(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
+	// internet link: cloudflared connects from loopback and names the real client
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if cf := r.Header.Get("Cf-Connecting-Ip"); cf != "" {
+			return cf
+		}
+	}
 	return host
 }
 
@@ -922,10 +962,11 @@ type PhoneView struct {
 }
 
 type PhoneState struct {
-	Running bool        `json:"running"`
-	Port    int         `json:"port"`
-	IdleIn  int         `json:"idle_in"` // seconds until auto-close
-	Phones  []PhoneView `json:"phones"`
+	Running  bool        `json:"running"`
+	Port     int         `json:"port"`
+	IdleIn   int         `json:"idle_in"`            // seconds until auto-close
+	Internet string      `json:"internet,omitempty"` // tunnel base URL while the internet link is up
+	Phones   []PhoneView `json:"phones"`
 }
 
 func (h *phoneHub) State() PhoneState {
@@ -934,6 +975,9 @@ func (h *phoneHub) State() PhoneState {
 	st := PhoneState{Running: h.srv != nil, Port: h.port, Phones: []PhoneView{}}
 	if st.Running {
 		st.IdleIn = int((phoneIdle - time.Since(h.lastActivity)).Seconds())
+		if h.tunnel != nil && h.tunnel.alive() {
+			st.Internet = h.tunnel.URL
+		}
 	}
 	seen := map[string]bool{}
 	for _, s := range h.sessions {
@@ -960,10 +1004,23 @@ func (h *phoneHub) State() PhoneState {
 }
 
 func (d *Daemon) lPhoneStart(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Internet bool `json:"internet"`
+	}
+	decode(r, &in) // an empty body means LAN only
 	urls, err := d.phones.Start()
 	if err != nil {
 		fail(w, err, 500)
 		return
+	}
+	if in.Internet || d.phones.State().Internet != "" { // keep offering a link that is already up
+		base, err := d.phones.Internet()
+		if err != nil {
+			fail(w, err, 502)
+			return
+		}
+		frag := urls[0].URL[strings.Index(urls[0].URL, "#"):]
+		urls = append([]PhoneURL{{URL: base + "/" + frag, Label: "Internet link"}}, urls...)
 	}
 	if len(urls) > 4 {
 		urls = urls[:4]
