@@ -230,8 +230,8 @@ wharfdrop phone internet            # a link that works from any network (see be
 
 ### Sharing over the internet
 
-When the other person is not on your Wi-Fi, click **Not on the same Wi-Fi?** in the phone
-dialog, or run `wharfdrop phone internet`. Wharfdrop starts a free
+When the other person is not on your Wi-Fi, click **Share over the internet** in the sidebar, or
+run `wharfdrop phone internet`. Wharfdrop starts a free
 [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
 and gives you an `https://…trycloudflare.com/#…` link. Send it to them in any chat app; they
 open it in a browser on a phone or a computer and can send and receive files. No account, no

@@ -265,3 +265,33 @@ func TestClientIPTrustsCloudflareOnlyFromLoopback(t *testing.T) {
 		t.Fatalf("LAN client: got %s", got)
 	}
 }
+
+func TestReopeningKeepsUnusedInternetLink(t *testing.T) {
+	d, _ := startNode(t, "computer")
+	d.Cfg.Update(func(c *configT) { c.PhonePort = freePort(t) })
+	t.Cleanup(func() { d.phones.Stop("test") })
+	link := func() string {
+		urls, err := d.phones.Start()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return urls[0].URL
+	}
+	setTunnel := func(q *quickTunnel) { d.phones.mu.Lock(); d.phones.tunnel = q; d.phones.mu.Unlock() }
+	lan := link()
+	if link() == lan {
+		t.Fatal("an unused LAN code should be replaced")
+	}
+	setTunnel(&quickTunnel{URL: "https://x.trycloudflare.com", done: make(chan struct{})})
+	defer setTunnel(nil) // no real process to stop
+	sent := link()
+	if link() != sent {
+		t.Fatal("a link already sent to someone was invalidated")
+	}
+	d.phones.mu.Lock()
+	d.phones.sessions[d.phones.pending].LastSeen = time.Now()
+	d.phones.mu.Unlock()
+	if link() == sent {
+		t.Fatal("a used link must not be handed out again")
+	}
+}

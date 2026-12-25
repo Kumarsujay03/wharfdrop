@@ -4,6 +4,19 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## [0.8.1] - 2026-12-25
+
+### Changed
+- Sharing over the internet is now on the main screen, next to sharing on this network, and
+  always in the sidebar. Before, it was only reachable from inside the phone dialog.
+- Computers that open a link are listed as "Windows computer", "Mac" or "Linux computer"
+  instead of "Phone".
+
+### Fixed
+- Opening the link dialog again no longer invalidates an internet link that you already sent
+  but nobody has opened yet.
+- A failed internet link now shows the reason in a dialog instead of a short message.
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
@@ -228,6 +241,7 @@ project uses [Semantic Versioning](https://semver.org/).
 - Web UI (drag and drop) on 127.0.0.1 and a full command-line interface.
 - Release binaries for Linux, Windows and macOS on amd64 and arm64.
 
+[0.8.1]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.8.1
 [0.8.0]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.8.0
 [0.7.0]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.7.0
 [0.6.1]: https://github.com/Kumarsujay03/wharfdrop/releases/tag/v0.6.1

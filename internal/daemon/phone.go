@@ -204,18 +204,23 @@ func (h *phoneHub) Start() (urls []PhoneURL, err error) {
 		})
 		log.Printf("phone link open on port %d", port)
 	}
-	if old := h.pending; old != "" {
-		if s := h.sessions[old]; s != nil && s.LastSeen.IsZero() {
-			delete(h.sessions, old) // an unused QR code is replaced
-		}
-	}
 	id, _ := randB64(12)
 	keyText, key := randB64(32)
-	s, err := newSession(id, key, "", false)
-	if err != nil {
-		return nil, err
+	if s := h.sessions[h.pending]; s != nil && s.LastSeen.IsZero() {
+		if h.tunnel != nil && h.tunnel.alive() {
+			// an internet link may already be in someone's chat: keep it valid
+			id, keyText = s.ID, base64.RawURLEncoding.EncodeToString(s.Key)
+		} else {
+			delete(h.sessions, h.pending) // an unused QR code is replaced
+		}
 	}
-	h.sessions[id] = s
+	if h.sessions[id] == nil {
+		s, err := newSession(id, key, "", false)
+		if err != nil {
+			return nil, err
+		}
+		h.sessions[id] = s
+	}
 	h.pending = id
 	h.lastActivity = time.Now()
 	frag := "#" + id + "." + keyText

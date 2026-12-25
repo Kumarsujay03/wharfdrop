@@ -47,7 +47,10 @@ function defaultName() {
   if (/iPad/.test(ua)) return 'iPad';
   const m = ua.match(/Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/);
   if (m && !/^(K|wv)$/.test(m[1].trim())) return m[1].trim().slice(0, 40);
-  return /Android/.test(ua) ? 'Android phone' : 'Phone';
+  if (/Android/.test(ua)) return 'Android phone';
+  if (/Windows/.test(ua)) return 'Windows computer';
+  if (/Macintosh/.test(ua)) return 'Mac';
+  return /Linux|CrOS/.test(ua) ? 'Linux computer' : 'Phone';
 }
 
 // ---------- crypto + requests ----------

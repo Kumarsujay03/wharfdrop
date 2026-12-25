@@ -325,6 +325,9 @@ label.field{display:flex;flex-direction:column;gap:7px;font-size:13.5px;font-wei
   .page-h{flex-wrap:wrap}
   .drop{padding:40px 16px}
 }
+.ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:28px}
+.ways .empty{padding:32px 22px}
+.waybtns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
 </style>
 </head>
 <body>
@@ -344,6 +347,7 @@ label.field{display:flex;flex-direction:column;gap:7px;font-size:13.5px;font-wei
       <div id="devlist"></div>
       <div id="nearby"></div>
       <div id="phonelist"></div>
+      <div id="netlist"></div>
     </div>
     <nav class="nav" id="nav"></nav>
   </aside>
@@ -511,7 +515,7 @@ function renderTop(){
   else h=`<span class="badge ver" title="Wharfdrop version">${esc(u.current)}</span>`;
   const ph=S.phone;
   if(ph&&ph.running){ const m=Math.max(1,Math.ceil(ph.idle_in/60));
-    h=`<button class="btn sm phonepill" data-act="phone-connect" title="Show the QR code again">${ic(ph.internet?'globe':'phone')} ${ph.internet?'Internet link':'Phone link'} open · closes in ${m} min</button><button class="btn sm ghost" data-act="phone-stop" title="Close the phone link">${ic('x')}</button>`+h; }
+    h=`<button class="btn sm phonepill" data-act="${ph.internet?'phone-internet':'phone-connect'}" title="Show the link again">${ic(ph.internet?'globe':'phone')} ${ph.internet?'Internet link':'Phone link'} open · closes in ${m} min</button><button class="btn sm ghost" data-act="phone-stop" title="Close the phone link">${ic('x')}</button>`+h; }
   setHTML($('#updpill'), `<div class="inline" style="gap:6px;flex-wrap:nowrap">${h}</div>`);
 }
 
@@ -532,6 +536,8 @@ function renderSide(){
       <span class="avatar phav">${ic('phone')}<span class="st ${f.online?'on':''}"></span></span>
       <span class="meta"><span class="name ellipsis">${esc(f.name||'Phone')}</span><span class="sub ellipsis">${f.online?'Connected':(ph.running?'Not connected':'Phone link closed')}${f.remembered?' · remembered':''}</span></span></button>`).join('')
      : `<button class="dev" data-act="phone-connect"><span class="avatar phav">${ic('qr')}</span><span class="meta"><span class="name">Connect a phone</span><span class="sub">Scan a QR code, no app needed</span></span></button>`));
+  setHTML($('#netlist'), `<div class="side-h" style="margin-top:14px">Internet</div>
+    <button class="dev" data-act="phone-internet"><span class="avatar phav">${ic('globe')}<span class="st ${ph.internet?'on':''}"></span></span><span class="meta"><span class="name">Share over the internet</span><span class="sub">${ui.netBusy?'Creating your link…':ph.internet?'Link open · click to show it':'Send a link, works on any network'}</span></span></button>`);
   const active=S.transfers.filter(t=>!t.finished);
   let pct=0; if(active.length){ const d=active.reduce((a,t)=>a+t.done,0), s=active.reduce((a,t)=>a+(t.size>0?t.size:t.done),0); pct=s?d*100/s:0; }
   const nav=(v,icon,label,extra='')=>`<button class="${ui.view===v?'sel':''}" data-act="view" data-v="${v}">${ic(icon)}${label}${extra}</button>`;
@@ -565,11 +571,17 @@ function renderMain(){
 function viewDevice(){
   const p=peerByFP(ui.sel);
   if(!p){
-    return `<div class="page"><div class="empty" style="padding-top:12vh">
-      <div class="big">${ic('wifi','i-lg')}</div><h3>No devices yet</h3>
-      <p>Start Wharfdrop on another computer connected to the same Wi-Fi or network. It appears on the left within a few seconds.</p>
-      <p class="faint">Not showing up? Your router may isolate devices, or a firewall may block UDP port 47070.</p>
-      <div style="margin-top:10px"><button class="btn" data-act="addip">${ic('plus')} Add by IP address</button></div></div></div>`;
+    return `<div class="page"><h1 style="text-align:center;padding-top:6vh">How do you want to share?</h1>
+      <div class="ways">
+        <div class="card empty"><div class="big">${ic('wifi','i-lg')}</div><h3>On this network</h3>
+          <p>Start Wharfdrop on another computer on the same Wi-Fi. It appears on the left within a few seconds. For a phone, scan a QR code.</p>
+          <p class="faint">Not showing up? Your router may isolate devices, or a firewall may block UDP port 47070.</p>
+          <div class="waybtns"><button class="btn" data-act="phone-connect">${ic('qr')} Connect a phone</button><button class="btn" data-act="addip">${ic('plus')} Add by IP address</button></div></div>
+        <div class="card empty"><div class="big">${ic('globe','i-lg')}</div><h3>Over the internet</h3>
+          <p>Get a link and send it to anyone, anywhere. They open it in a browser to send and receive files. No app or account needed.</p>
+          <p class="faint">This computer is the server, so keep Wharfdrop running. Files are end-to-end encrypted.</p>
+          <div class="waybtns"><button class="btn primary" data-act="phone-internet" ${ui.netBusy?'disabled':''}>${ic('globe')} ${ui.netBusy?'Creating your link…':S.phone?.internet?'Show internet link':'Create internet link'}</button></div></div>
+      </div></div>`;
   }
   if(!p.trusted){
     return `<div class="page"><div class="empty" style="padding-top:10vh">
@@ -862,7 +874,7 @@ function renderModal(){
     const q=ui.qr, o=q.opts[q.sel];
     setHTML(m, `<div class="modal" data-act="qr-bg"><div class="dialog qrdlg" role="dialog" aria-modal="true">
       <div class="ico">${ic('globe','i-lg')}</div><h2>Share over the internet</h2>
-      <p>Send this link to anyone, on any network. It opens in their browser, on a phone or a computer. No app or account is needed. This computer is the server, so keep Wharfdrop running.</p>
+      <p>Send this link to anyone, on any network. It opens in their browser, on a phone or a computer. No app or account is needed. This computer is the server, so keep Wharfdrop running. Once they open it they appear on the left; select them to send files.</p>
       <div class="cmdline" style="margin:14px 0"><code style="word-break:break-all;white-space:normal">${esc(o.url)}</code><button class="btn sm primary" data-act="copy" data-text="${esc(o.url)}">Copy link</button></div>
       <div class="qrbox"><img src="${o.qr}" alt="QR code for the internet link"></div>
       <p style="font-size:13px;margin-top:10px">Files are encrypted with the key after <b>#</b> in the link; Cloudflare only relays data it cannot read. Anyone with the link can connect, so share it only with the person you mean. The link closes after 10 minutes without activity.</p>
@@ -1011,14 +1023,16 @@ const ACT = {
   'pick-avatar': () => $('#avin').click(),
   'remove-avatar': async () => { await api('/api/avatar',{method:'DELETE'}); await refresh(); renderMain(); toast('Profile picture removed'); },
   'phone-connect': async () => {
-    try{ const r=await post('/api/phone/start'); ui.qr={opts:r.options||[{url:r.url,qr:r.qr,label:''}],sel:0,firewall:r.firewall, known:new Set((S.phone.phones||[]).filter(f=>f.online).map(f=>f.id))}; renderModal(); await refresh(); }
+    try{ const r=await post('/api/phone/start'); ui.qr={opts:r.options,sel:r.options.findIndex(o=>o.label!=='Internet link'),firewall:r.firewall, known:new Set((S.phone.phones||[]).filter(f=>f.online).map(f=>f.id))}; renderModal(); await refresh(); }
     catch(e){ toast(e.message,'err'); } },
   'phone-stop': async () => { ui.qr=null; renderModal(); await post('/api/phone/stop'); await refresh(); toast('Phone link closed'); },
   copy: async d => { try{ await navigator.clipboard.writeText(d.text); toast('Copied'); }catch{ toast('Select the text and copy it','err'); } },
   'phone-internet': async () => {
-    toast('Opening an internet link through Cloudflare…');
-    try{ const r=await post('/api/phone/start',{internet:true}); ui.qr={opts:r.options,sel:0,firewall:null, known:new Set((S.phone.phones||[]).filter(f=>f.online).map(f=>f.id))}; renderModal(); await refresh(); }
-    catch(e){ toast(e.message||'Could not open the internet link','err'); } },
+    if(ui.netBusy) return;
+    ui.netBusy=true; renderMain();
+    try{ const r=await post('/api/phone/start',{internet:true}); ui.qr={opts:r.options,sel:0,firewall:null, known:new Set((S.phone.phones||[]).filter(f=>f.online).map(f=>f.id))}; await refresh(); }
+    catch(e){ ui.qr=null; ask({title:'Could not create the internet link', text:e.message||'Check your internet connection and try again.', ok:'OK'}); }
+    finally{ ui.netBusy=false; renderMain(); renderModal(); } },
   'qr-pick': d => { ui.qr.sel=+d.i; renderModal(); },
   'qr-close': () => { ui.qr=null; renderModal(); },
   'qr-bg': (d,e) => { if(e.target.classList.contains('modal')){ ui.qr=null; renderModal(); } },
