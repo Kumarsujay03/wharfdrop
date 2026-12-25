@@ -237,8 +237,11 @@ and gives you an `https://…trycloudflare.com/#…` link. Send it to them in an
 open it in a browser on a phone or a computer and can send and receive files. No account, no
 port forwarding, and no hosted server: your computer is the server, so keep Wharfdrop running.
 
-* Requires [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
-  on this computer (on your `PATH` or in `~/.local/bin`).
+* Nothing to install. The first time, Wharfdrop downloads Cloudflare's own
+  [`cloudflared`](https://github.com/cloudflare/cloudflared) program (20-56 MB) on Linux, macOS or
+  Windows, and runs it only if it matches a checksum built into Wharfdrop. It is kept in
+  Wharfdrop's settings folder and removed by `wharfdrop uninstall`. If you already have
+  `cloudflared` on your `PATH`, that copy is used.
 * Files are encrypted end to end with the key after `#`. Browsers never send that part, so
   Cloudflare relays only data it cannot read.
 * Anyone who has the link can connect until it closes, so send it only to the person you mean.

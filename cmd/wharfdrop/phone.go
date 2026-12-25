@@ -49,7 +49,7 @@ func phoneCmd(dir string, args []string) {
 			} `json:"firewall"`
 		}
 		if internet {
-			fmt.Println("Opening an internet link through Cloudflare…")
+			fmt.Println("Opening an internet link through Cloudflare… (the first time this can take a few minutes: it downloads cloudflared, 20-56 MB)")
 		}
 		c.post("/api/phone/start", map[string]bool{"internet": internet}, &out)
 		if internet {

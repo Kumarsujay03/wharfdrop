@@ -122,6 +122,7 @@ type phoneHub struct {
 	uploads      map[string]*phoneUpload
 	fails        map[string][]time.Time
 	tunnel       *quickTunnel // internet link, nil when off
+	setup        int          // percent of the first-time cloudflared download
 	tunnelMu     sync.Mutex   // serialises tunnel starts, which take seconds
 }
 
@@ -325,7 +326,19 @@ func (h *phoneHub) Internet() (string, error) {
 	if tun != nil && tun.alive() {
 		return tun.URL, nil
 	}
-	tun, err := startQuickTunnel(port)
+	bin, err := ensureCloudflared(h.d.Dir, func(percent int) {
+		h.mu.Lock()
+		h.setup = percent
+		h.lastActivity = time.Now() // a slow download must not idle the link out
+		h.mu.Unlock()
+	})
+	h.mu.Lock()
+	h.setup = 0
+	h.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	tun, err = startQuickTunnel(bin, port)
 	if err != nil {
 		return "", err
 	}
@@ -971,6 +984,7 @@ type PhoneState struct {
 	Port     int         `json:"port"`
 	IdleIn   int         `json:"idle_in"`            // seconds until auto-close
 	Internet string      `json:"internet,omitempty"` // tunnel base URL while the internet link is up
+	Setup    int         `json:"setup,omitempty"`    // percent of the first-time download
 	Phones   []PhoneView `json:"phones"`
 }
 
@@ -979,6 +993,7 @@ func (h *phoneHub) State() PhoneState {
 	defer h.mu.Unlock()
 	st := PhoneState{Running: h.srv != nil, Port: h.port, Phones: []PhoneView{}}
 	if st.Running {
+		st.Setup = h.setup
 		st.IdleIn = int((phoneIdle - time.Since(h.lastActivity)).Seconds())
 		if h.tunnel != nil && h.tunnel.alive() {
 			st.Internet = h.tunnel.URL

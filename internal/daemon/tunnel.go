@@ -11,34 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
 )
 
 var quickTunnelURL = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
-
-// cloudflaredPath finds cloudflared on PATH or in the usual per-user folders.
-func cloudflaredPath() (string, error) {
-	if p, err := exec.LookPath("cloudflared"); err == nil {
-		return p, nil
-	}
-	home, _ := os.UserHomeDir()
-	for _, p := range []string{
-		filepath.Join(home, ".local", "bin", "cloudflared"),
-		filepath.Join(home, "bin", "cloudflared"),
-		`C:\Program Files (x86)\cloudflared\cloudflared.exe`,
-		`C:\Program Files\cloudflared\cloudflared.exe`,
-	} {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			return p, nil
-		}
-	}
-	return "", errors.New("cloudflared is not installed. Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/ and try again")
-}
 
 type quickTunnel struct {
 	cmd  *exec.Cmd
@@ -47,11 +26,7 @@ type quickTunnel struct {
 }
 
 // startQuickTunnel runs cloudflared for the local port and waits for its URL.
-func startQuickTunnel(port int) (*quickTunnel, error) {
-	bin, err := cloudflaredPath()
-	if err != nil {
-		return nil, err
-	}
+func startQuickTunnel(bin string, port int) (*quickTunnel, error) {
 	cmd := exec.Command(bin, "tunnel", "--no-autoupdate", "--url", fmt.Sprintf("http://127.0.0.1:%d", port))
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw

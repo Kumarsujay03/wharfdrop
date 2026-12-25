@@ -519,6 +519,7 @@ function renderTop(){
   setHTML($('#updpill'), `<div class="inline" style="gap:6px;flex-wrap:nowrap">${h}</div>`);
 }
 
+const netBusyText = () => S.phone?.setup ? `First-time setup… ${S.phone.setup}%` : 'Creating your link…';
 function renderSide(){
   const tr=trusted(), nb=nearby();
   setHTML($('#devlist'), tr.length ? tr.map(p=>`
@@ -537,7 +538,8 @@ function renderSide(){
       <span class="meta"><span class="name ellipsis">${esc(f.name||'Phone')}</span><span class="sub ellipsis">${f.online?'Connected':(ph.running?'Not connected':'Phone link closed')}${f.remembered?' · remembered':''}</span></span></button>`).join('')
      : `<button class="dev" data-act="phone-connect"><span class="avatar phav">${ic('qr')}</span><span class="meta"><span class="name">Connect a phone</span><span class="sub">Scan a QR code, no app needed</span></span></button>`));
   setHTML($('#netlist'), `<div class="side-h" style="margin-top:14px">Internet</div>
-    <button class="dev" data-act="phone-internet"><span class="avatar phav">${ic('globe')}<span class="st ${ph.internet?'on':''}"></span></span><span class="meta"><span class="name">Share over the internet</span><span class="sub">${ui.netBusy?'Creating your link…':ph.internet?'Link open · click to show it':'Send a link, works on any network'}</span></span></button>`);
+    <button class="dev" data-act="phone-internet"><span class="avatar phav">${ic('globe')}<span class="st ${ph.internet?'on':''}"></span></span><span class="meta"><span class="name">Share over the internet</span><span class="sub">${ui.netBusy?netBusyText():ph.internet?'Link open · click to show it':'Send a link, works on any network'}</span></span></button>`);
+  if(ui.netBusy && $('#netbtn')) $('#netbtn').textContent=netBusyText();
   const active=S.transfers.filter(t=>!t.finished);
   let pct=0; if(active.length){ const d=active.reduce((a,t)=>a+t.done,0), s=active.reduce((a,t)=>a+(t.size>0?t.size:t.done),0); pct=s?d*100/s:0; }
   const nav=(v,icon,label,extra='')=>`<button class="${ui.view===v?'sel':''}" data-act="view" data-v="${v}">${ic(icon)}${label}${extra}</button>`;
@@ -580,7 +582,7 @@ function viewDevice(){
         <div class="card empty"><div class="big">${ic('globe','i-lg')}</div><h3>Over the internet</h3>
           <p>Get a link and send it to anyone, anywhere. They open it in a browser to send and receive files. No app or account needed.</p>
           <p class="faint">This computer is the server, so keep Wharfdrop running. Files are end-to-end encrypted.</p>
-          <div class="waybtns"><button class="btn primary" data-act="phone-internet" ${ui.netBusy?'disabled':''}>${ic('globe')} ${ui.netBusy?'Creating your link…':S.phone?.internet?'Show internet link':'Create internet link'}</button></div></div>
+          <div class="waybtns"><button class="btn primary" data-act="phone-internet" ${ui.netBusy?'disabled':''}>${ic('globe')} <span id="netbtn">${ui.netBusy?netBusyText():S.phone?.internet?'Show internet link':'Create internet link'}</span></button></div></div>
       </div></div>`;
   }
   if(!p.trusted){

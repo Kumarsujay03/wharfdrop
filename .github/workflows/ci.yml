@@ -28,6 +28,8 @@ jobs:
       - name: vet
         run: go vet ./...
       - name: test
+        env:
+          WHARFDROP_TEST_DOWNLOAD: "1" # download and run the pinned cloudflared on every OS
         run: go test -race -count=1 ./...
 
   cross-build:
