@@ -540,7 +540,7 @@ func (d *Daemon) lUpdateInstall(w http.ResponseWriter, r *http.Request) {
 // lShutdown stops the whole node: peer API, discovery, update checks and UI.
 func (d *Daemon) lShutdown(w http.ResponseWriter, r *http.Request) {
 	if d.busy() && r.URL.Query().Get("force") != "1" {
-		fail(w, errors.New("a transfer is in progress; stop anyway with: wharfdrop stop --force"), 409)
+		fail(w, errors.New("a transfer is in progress or sent files have not arrived yet; stop anyway with: wharfdrop stop --force"), 409)
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})

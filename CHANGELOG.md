@@ -11,6 +11,11 @@ project uses [Semantic Versioning](https://semver.org/).
   one, Wharfdrop downloads the right build for Linux, macOS or Windows from Cloudflare's
   releases, shows the progress, and checks it against a SHA-256 built into Wharfdrop before
   running it. `wharfdrop uninstall` removes it.
+- Files sent to a phone or browser were lost if the sender stopped before the other person tapped
+  Save. Files up to 500 MB now arrive on their page as soon as they are sent, and can be saved
+  even after the sender has stopped.
+- While a sent file has not arrived yet, the link stays open for up to an hour instead of 10
+  minutes, closing the window does not stop Wharfdrop, and Stop or Close link asks first.
 
 ## [0.8.1] - 2026-12-25
 

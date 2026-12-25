@@ -50,8 +50,9 @@ var phoneFiles embed.FS
 
 const (
 	phoneIdle      = 10 * time.Minute
-	phoneChunk     = 4 << 20 // plaintext bytes per upload request
-	phoneFrame     = 1 << 20 // plaintext bytes per download frame
+	phoneIdleWait  = time.Hour // while offered files have not arrived yet
+	phoneChunk     = 4 << 20   // plaintext bytes per upload request
+	phoneFrame     = 1 << 20   // plaintext bytes per download frame
 	phoneOnline    = 7 * time.Second
 	phoneClockSkew = 5 * time.Minute
 )
@@ -70,6 +71,7 @@ type outItem struct {
 	Name  string `json:"name"`
 	Size  int64  `json:"size"`
 	path  string
+	Got   bool `json:"got,omitempty"` // the phone's page holds the whole file
 	temp  bool // file lives in the outbox folder and is deleted afterwards
 	Added time.Time
 }
@@ -359,13 +361,32 @@ func (h *phoneHub) running() bool {
 	return h.srv != nil
 }
 
+// waiting reports whether an offered file has not arrived on its phone yet.
+func (h *phoneHub) waiting() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.idleLimit() == phoneIdleWait
+}
+
+// idleLimit is how long the link stays open unused. Callers hold h.mu.
+func (h *phoneHub) idleLimit() time.Duration {
+	for _, items := range h.outbox {
+		for _, it := range items {
+			if !it.Got {
+				return phoneIdleWait
+			}
+		}
+	}
+	return phoneIdle
+}
+
 func (h *phoneHub) touch() {
 	h.mu.Lock()
 	h.lastActivity = time.Now()
 	h.mu.Unlock()
 }
 
-// idleLoop closes the phone link after 10 minutes without activity.
+// idleLoop closes the phone link when it has not been used for a while.
 func (h *phoneHub) idleLoop(ctx context.Context) {
 	t := time.NewTicker(15 * time.Second)
 	defer t.Stop()
@@ -377,7 +398,7 @@ func (h *phoneHub) idleLoop(ctx context.Context) {
 		}
 		h.mu.Lock()
 		on := h.srv != nil
-		idle := time.Since(h.lastActivity)
+		expired := time.Since(h.lastActivity) > h.idleLimit()
 		now := time.Now()
 		// a phone that closed its page mid-upload: delete the unfinished file
 		for id, u := range h.uploads {
@@ -409,8 +430,8 @@ func (h *phoneHub) idleLoop(ctx context.Context) {
 			h.touch()
 			continue
 		}
-		if on && idle > phoneIdle {
-			h.StopWith("idle", "The phone link closed after 10 minutes without activity.")
+		if on && expired {
+			h.StopWith("idle", "The phone link closed because it was not used for a while.")
 		}
 	}
 }
@@ -631,6 +652,17 @@ func (h *phoneHub) handleRPC(s *phoneSession, req *rpcReq) (any, int) {
 		return h.upFinish(s, req.ID, true)
 	case "get":
 		return h.makeToken(s, req)
+	case "outbox-got":
+		// the page holds the file, so it survives this computer stopping; it
+		// stays offered until saved in case the page is reloaded
+		h.mu.Lock()
+		for _, it := range h.outbox[s.ID] {
+			if it.ID == req.ID {
+				it.Got = true
+			}
+		}
+		h.mu.Unlock()
+		return map[string]bool{"ok": true}, 200
 	case "outbox-done":
 		h.mu.Lock()
 		items := h.outbox[s.ID]
@@ -677,9 +709,12 @@ func (h *phoneHub) phoneState(s *phoneSession) map[string]any {
 		shares = append(shares, sh.Name)
 	}
 	h.mu.Lock()
-	items := append([]*outItem{}, h.outbox[s.ID]...)
+	items := []outItem{}
+	for _, it := range h.outbox[s.ID] {
+		items = append(items, *it)
+	}
 	name, remember := s.Name, s.Remember
-	idleLeft := phoneIdle - time.Since(h.lastActivity)
+	idleLeft := h.idleLimit() - time.Since(h.lastActivity)
 	h.mu.Unlock()
 	var cname string
 	d.Cfg.View(func(c *config.Config) { cname = c.Name })
@@ -994,7 +1029,7 @@ func (h *phoneHub) State() PhoneState {
 	st := PhoneState{Running: h.srv != nil, Port: h.port, Phones: []PhoneView{}}
 	if st.Running {
 		st.Setup = h.setup
-		st.IdleIn = int((phoneIdle - time.Since(h.lastActivity)).Seconds())
+		st.IdleIn = int((h.idleLimit() - time.Since(h.lastActivity)).Seconds())
 		if h.tunnel != nil && h.tunnel.alive() {
 			st.Internet = h.tunnel.URL
 		}

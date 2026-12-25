@@ -295,3 +295,26 @@ func TestReopeningKeepsUnusedInternetLink(t *testing.T) {
 		t.Fatal("a used link must not be handed out again")
 	}
 }
+
+func TestOfferedFilesKeepTheLinkOpenUntilTheyArrive(t *testing.T) {
+	d, pc := startPhoneLink(t)
+	pc.rpc(map[string]any{"op": "hello", "name": "Guest"})
+	src := filepath.Join(t.TempDir(), "a.txt")
+	os.WriteFile(src, []byte("hello"), 0o600)
+	d.phones.offer(pc.sid, &outItem{ID: "w1", Name: "a.txt", Size: 5, path: src})
+	if !d.busy() || d.phones.State().IdleIn < int(phoneIdle.Seconds()) {
+		t.Fatal("Wharfdrop must not stop by itself while a sent file has not arrived")
+	}
+	pc.rpc(map[string]any{"op": "outbox-got", "id": "w1"})
+	if d.busy() {
+		t.Fatal("an arrived file should not keep Wharfdrop running")
+	}
+	st := pc.rpc(map[string]any{"op": "state"})
+	if ob := st["outbox"].([]any); len(ob) != 1 {
+		t.Fatal("an arrived file must stay offered until saved, in case the page reloads")
+	}
+	pc.rpc(map[string]any{"op": "outbox-done", "id": "w1"})
+	if st = pc.rpc(map[string]any{"op": "state"}); len(st["outbox"].([]any)) != 0 {
+		t.Fatal("a saved file is still offered")
+	}
+}

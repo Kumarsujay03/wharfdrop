@@ -205,11 +205,13 @@ Phones connect through their web browser, so there is nothing to install on the 
 3. The phone opens Wharfdrop in its browser:
    * **Send** photos, videos and files to the computer. They land in the received-files folder.
    * **Receive** files the computer sends. Select the phone on the computer, drop files, then tap
-     **Save** on the phone.
+     **Save** on the phone. Files up to 500 MB arrive in the page by themselves, so Save works even
+     if the computer has stopped by then; keep the page open until you save.
    * **Browse** folders the computer shares with all paired devices, with photo thumbnails.
 
 Tick **Remember this phone** in the phone's menu to reconnect later without scanning, while the
-phone link is open. The phone link closes after 10 minutes without activity, when you click
+phone link is open. The phone link closes after 10 minutes without activity (an hour while a sent
+file has not arrived yet), when you click
 the close button, or when Wharfdrop stops; the phone page then says why within about two
 seconds.
 

@@ -84,7 +84,11 @@ async function rpc(op, args = {}) {
 // ---------- state ----------
 let S = null, tab = 'send', online = false, failures = 0;
 const uploads = [];  // {id,name,size,done,rate,state,err,cancel}
-const saving = {};   // outbox id -> {done,size,state}
+const saving = {};   // outbox id -> {done,rate,state,err,tries}
+// Offered files are fetched as soon as they appear and held here, so Save
+// works even after the other computer has stopped.
+const got = [];      // {id,name,size,blob,saved}
+const AUTO_MAX = 500e6, HOLD_MAX = 1e9; // larger files wait for a tap, to spare phone memory
 const browse = { share: null, path: '', entries: null, thumbs: {} };
 
 function setStatus(text, on) { $('#cstatus').textContent = text; $('#cdot').classList.toggle('on', !!on); }
@@ -103,25 +107,35 @@ function gate(title, text, retry) {
 // remembered phone keeps its key so it can reconnect when the computer opens
 // the link again; a one-time link, or a phone disconnected on the computer,
 // forgets it.
-let over = false;
+let over = null;
 function ended(e) {
-  over = true; online = false;
+  over = e; online = false;
   for (const u of uploads) if (u.state === 'sending' || u.state === 'queued') { u.state = 'cancelled'; u.cancel?.(); }
   const keep = REMEMBER && e.closed && e.closed !== 'forgotten';
   if (!keep) forgetLocal();
   const title = e.closed === 'forgotten' ? 'Disconnected' : e.closed ? 'Phone link closed' : 'This phone link has ended';
   const text = e.closed ? e.message + (keep ? ' When it is open again, tap Reconnect.' : ' To connect again, open Connect a phone in Wharfdrop and scan the new QR code.')
     : 'On your computer, open Wharfdrop, choose Connect a phone, and scan the new QR code.';
-  gate(title, text, keep);
+  if (!got.some(g => !g.saved)) { gate(title, text, keep); return; }
+  // files that already arrived can still be saved
+  const lost = (S.outbox || []).filter(o => !got.some(g => g.id === o.id)).length;
+  S.outbox = [];
+  setStatus('Not connected', false);
+  $('#gate').classList.add('hidden'); $('#app').classList.remove('hidden');
+  document.querySelector('[data-tab=recv]').click();
+  document.querySelector('.tab').parentElement.classList.add('hidden');
+  banner(`${title}. The files below already arrived: tap Save to keep them.${lost ? ` ${lost} more did not arrive.` : ''}`);
 }
 
 async function poll() {
+  if (over) return;
   try {
     S = await rpc('state');
     failures = 0; online = true; banner('');
     setStatus('Connected · encrypted', true);
-    render();
+    render(); autoFetch();
   } catch (e) {
+    if (over) return;
     if (e.gone) { ended(e); return; }
     online = false; failures++;
     setStatus('Not connected', false);
@@ -136,7 +150,7 @@ function forgetLocal() { try { localStorage.removeItem(STORE); sessionStorage.re
 function render() {
   if (!S) return;
   $('#cname').textContent = S.computer || 'Computer';
-  const n = (S.outbox || []).filter(o => saving[o.id]?.state !== 'saved').length;
+  const n = waiting().length + got.filter(g => !g.saved).length;
   const c = $('#rcount'); c.textContent = n; c.classList.toggle('hidden', !n);
   if (tab === 'send') renderSend(); else if (tab === 'recv') renderRecv(); else renderBrowse();
 }
@@ -161,15 +175,21 @@ function renderSend() {
   $('#pickany').onclick = () => $('#fany').click();
 }
 
+const waiting = () => (S.outbox || []).filter(o => !got.some(g => g.id === o.id));
+let pressing = false; // redrawing between press and release would swallow the tap
+addEventListener('pointerdown', () => { pressing = true; });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { pressing = false; });
+
 function renderRecv() {
-  const items = S.outbox || [];
+  if (pressing) return;
+  const items = [...waiting(), ...got.slice().reverse()];
   $('#v-recv').innerHTML = items.length ? `<h2>From ${esc(S.computer)}</h2><div class="card list">${items.map(o => {
     const sv = saving[o.id];
     const pct = sv && o.size ? Math.min(100, sv.done * 100 / o.size) : 0;
-    const sub = sv?.state === 'saving' ? `${fmt(sv.done)} of ${fmt(o.size)}${sv.rate ? ` · <span class="live">${fmt(sv.rate)}/s</span>` : ''}` : sv?.state === 'error' ? `<span style="color:var(--danger)">${esc(sv.err)}</span>` : fmt(o.size);
-    return `<div class="item"><span class="ficon">${ic(kindIcon(o.name))}</span><div class="meta"><div class="nm">${esc(o.name)}</div><div class="sub">${sub}</div>${sv?.state === 'saving' ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}</div>
-      ${sv?.state === 'saving' ? '' : `<button class="btn primary" data-save="${esc(o.id)}">${ic('down')} Save</button>`}</div>`;
-  }).join('')}</div><p class="note" style="margin:12px 6px">Files over about 1 GB may be too large for your phone's browser to save in one go.</p>`
+    const sub = sv?.state === 'saving' ? `${fmt(sv.done)} of ${fmt(o.size)}${sv.rate ? ` · <span class="live">${fmt(sv.rate)}/s</span>` : ''}` : sv?.state === 'error' ? `<span style="color:var(--danger)">${esc(sv.err)}</span>` : `${fmt(o.size)}${o.saved ? ' · Saved' : o.blob ? ' · Ready to save' : ''}`;
+    return `<div class="item"><span class="ficon">${ic(o.saved ? 'check' : kindIcon(o.name))}</span><div class="meta"><div class="nm">${esc(o.name)}</div><div class="sub">${sub}</div>${sv?.state === 'saving' ? `<div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}</div>
+      ${sv?.state === 'saving' || (o.saved && !o.blob) ? '' : `<button class="btn ${o.saved ? '' : 'primary'}" data-save="${esc(o.id)}">${ic('down')} ${o.saved ? 'Save again' : 'Save'}</button>`}</div>`;
+  }).join('')}</div><p class="note" style="margin:12px 6px">Files arrive here by themselves; tap Save to keep them. Files over 500 MB start when you tap Save, and over about 1 GB may be too large for a phone's browser.</p>`
     : `<div class="empty"><div class="big">${ic('down')}</div><h3>Nothing to receive yet</h3><p>On ${esc(S.computer)}, select this phone in Wharfdrop and drop files to send them here.</p></div>`;
 }
 
@@ -244,9 +264,7 @@ async function download(token, onProgress) {
     const nb = new Uint8Array(buf.length + value.length); nb.set(buf); nb.set(value, buf.length); buf = nb;
   }
   if (!ended) throw new Error('download was cut off');
-  if (parts.length === 1) return parts[0];
-  const out = new Blob(parts);
-  return new Uint8Array(await out.arrayBuffer());
+  return new Blob(parts);
 }
 
 function saveBlob(name, data, type) {
@@ -255,18 +273,42 @@ function saveBlob(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-async function saveOffered(id) {
-  const o = (S.outbox || []).find(x => x.id === id); if (!o) return;
-  const sv = saving[id] = { state: 'saving', done: 0, rate: 0, t0: performance.now() };
+async function fetchOffered(o) {
+  const sv = saving[o.id] = { state: 'saving', done: 0, rate: 0, t0: performance.now(), tries: (saving[o.id]?.tries || 0) + 1 };
   render();
   try {
-    const g = await rpc('get', { kind: 'outbox', id });
-    const data = await download(g.token, n => { sv.done = n; sv.rate = n / ((performance.now() - sv.t0) / 1000); if (tab === 'recv') renderRecv(); });
-    saveBlob(o.name, data);
-    sv.state = 'saved';
-    S = await rpc('outbox-done', { id });
+    const g = await rpc('get', { kind: 'outbox', id: o.id });
+    const blob = await download(g.token, n => { sv.done = n; sv.rate = n / ((performance.now() - sv.t0) / 1000); if (tab === 'recv') renderRecv(); });
+    got.push({ id: o.id, name: o.name, size: o.size, blob, saved: false });
+    delete saving[o.id];
+    if (over) { ended(over); return; } // the link closed as the last bytes came in
+    rpc('outbox-got', { id: o.id }).catch(() => { });
   } catch (e) { sv.state = 'error'; sv.err = e.message; }
   render();
+}
+
+async function autoFetch() {
+  if (autoFetch.running) return; autoFetch.running = true;
+  try {
+    for (;;) {
+      const o = over ? null : waiting().find(x => x.size <= AUTO_MAX && saving[x.id]?.state !== 'saving' && (saving[x.id]?.tries || 0) < 3);
+      if (!o) break;
+      const held = () => got.reduce((n, g) => n + (g.blob ? g.size : 0), 0);
+      if (held() + o.size > HOLD_MAX) for (const g of got) if (g.saved) g.blob = null;
+      if (held() + o.size > HOLD_MAX) break;
+      await fetchOffered(o);
+      if (saving[o.id]) break; // failed: try again at the next poll
+    }
+  } finally { autoFetch.running = false; }
+}
+
+async function saveOffered(id) {
+  const o = waiting().find(x => x.id === id);
+  if (o) await fetchOffered(o);
+  const g = got.find(x => x.id === id); if (!g?.blob) return;
+  saveBlob(g.name, g.blob);
+  g.saved = true; render();
+  if (!over) try { S = await rpc('outbox-done', { id }); render(); } catch { }
 }
 
 async function openEntry(e) {
@@ -364,8 +406,8 @@ $('#psave').onclick = saveSheet;
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') $('#sheet').classList.remove('on'); };
 $('#pdisconnect').onclick = async () => {
   try { await rpc('disconnect'); } catch { }
-  over = true; forgetLocal(); KEY = null;
-  gate('Disconnected', 'This phone is no longer connected, and its key was deleted. Scan a new QR code in Wharfdrop on your computer to connect again.');
+  ended({ closed: 'forgotten', message: 'This phone is no longer connected, and its key was deleted.' });
+  KEY = null;
 };
 $('#vclose').onclick = () => { $('#viewer').classList.remove('on'); URL.revokeObjectURL($('#vimg').src); };
 // closing the page tells the computer right away instead of after a timeout
@@ -376,7 +418,7 @@ window.addEventListener('pagehide', () => {
 // a new QR link opened in this same tab only changes the #fragment
 window.addEventListener('hashchange', () => { if (location.hash.includes('.')) location.reload(); });
 window.addEventListener('pageshow', e => { if (e.persisted && !over) poll(); });
-window.addEventListener('beforeunload', e => { if (uploads.some(u => u.state === 'sending')) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (uploads.some(u => u.state === 'sending') || got.some(g => !g.saved)) { e.preventDefault(); e.returnValue = ''; } });
 
 (async function start() {
   const s = load();

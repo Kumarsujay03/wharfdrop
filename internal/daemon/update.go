@@ -64,7 +64,7 @@ func (d *Daemon) busy() bool {
 			return true
 		}
 	}
-	return false
+	return d.phones != nil && d.phones.waiting()
 }
 
 // InstallUpdate downloads and verifies the latest release, replaces the
